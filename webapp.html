@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hebrew Alphabet Memory Match</title>
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            padding: 28px 16px;
+            background: linear-gradient(145deg, #164b9b, #3185d5);
+            color: #17243b;
+            font-family: Arial, sans-serif;
+        }
+
+        main {
+            width: min(100%, 900px);
+            margin: 0 auto;
+            padding: clamp(22px, 5vw, 40px);
+            border-radius: 22px;
+            background: #fff;
+            text-align: center;
+            box-shadow: 0 16px 45px #0b367766;
+        }
+
+        h1 { margin: 0 0 10px; font-size: clamp(1.8rem, 5vw, 2.6rem); }
+        .intro { margin: 0 auto 22px; max-width: 580px; color: #58677d; line-height: 1.5; }
+        .back-link { display: inline-block; margin-bottom: 18px; color: #1769d2; }
+
+        .toolbar {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px 24px;
+            margin-bottom: 22px;
+        }
+
+        .stat { color: #58677d; }
+        .stat strong { color: #17243b; }
+
+        button { font: inherit; }
+
+        #restart {
+            padding: 10px 16px;
+            border: 0;
+            border-radius: 9px;
+            background: #1769d2;
+            color: white;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        #restart:hover { background: #0d4fa8; }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(8, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .card {
+            min-width: 0;
+            aspect-ratio: 1 / 1;
+            padding: 4px;
+            border: 2px solid #c9dbf3;
+            border-radius: 12px;
+            background: #edf4ff;
+            color: #174b91;
+            font-size: clamp(0.72rem, 2.3vw, 1.08rem);
+            font-weight: 700;
+            cursor: pointer;
+            overflow-wrap: anywhere;
+            transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+        }
+
+        .card:hover:not(:disabled) { transform: translateY(-2px); border-color: #5592df; }
+        .card.face-up { background: #fff; border-color: #5592df; }
+        .card.matched { background: #e6f6eb; border-color: #65b77b; color: #246337; cursor: default; }
+        .card .hebrew { font-family: "Times New Roman", serif; font-size: clamp(1.6rem, 5vw, 2.4rem); }
+        .card:focus-visible, #restart:focus-visible { outline: 3px solid #efa900; outline-offset: 3px; }
+
+        #message { min-height: 1.5em; margin: 20px 0 0; font-weight: 700; color: #246337; }
+
+        @media (max-width: 650px) {
+            .board { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+        }
+
+        @media (max-width: 390px) {
+            .board { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <a class="back-link" href="fromscratch.html">← Back to my from-scratch page</a>
+        <h1>Hebrew Alphabet Memory Match</h1>
+        <p class="intro">Find each matching pair: one tile shows a Hebrew letter, and the other shows its name written in English letters.</p>
+
+        <div class="toolbar">
+            <span class="stat">Moves: <strong id="moves">0</strong></span>
+            <span class="stat">Pairs: <strong id="pairs">0</strong> / 22</span>
+            <button id="restart" type="button">Restart game</button>
+        </div>
+
+        <section class="board" id="board" aria-label="Hebrew alphabet matching cards"></section>
+        <p id="message" aria-live="polite">Choose two cards to find a matching letter and name.</p>
+    </main>
+
+    <script>
+        const alphabet = [
+            { letter: "א", name: "Aleph" },
+            { letter: "ב", name: "Bet" },
+            { letter: "ג", name: "Gimel" },
+            { letter: "ד", name: "Dalet" },
+            { letter: "ה", name: "He" },
+            { letter: "ו", name: "Vav" },
+            { letter: "ז", name: "Zayin" },
+            { letter: "ח", name: "Chet" },
+            { letter: "ט", name: "Tet" },
+            { letter: "י", name: "Yod" },
+            { letter: "כ", name: "Kaf" },
+            { letter: "ל", name: "Lamed" },
+            { letter: "מ", name: "Mem" },
+            { letter: "נ", name: "Nun" },
+            { letter: "ס", name: "Samekh" },
+            { letter: "ע", name: "Ayin" },
+            { letter: "פ", name: "Pe" },
+            { letter: "צ", name: "Tsadi" },
+            { letter: "ק", name: "Qof" },
+            { letter: "ר", name: "Resh" },
+            { letter: "ש", name: "Shin" },
+            { letter: "ת", name: "Tav" }
+        ];
+
+        const board = document.querySelector("#board");
+        const movesDisplay = document.querySelector("#moves");
+        const pairsDisplay = document.querySelector("#pairs");
+        const message = document.querySelector("#message");
+        let firstCard = null;
+        let secondCard = null;
+        let lockBoard = false;
+        let moves = 0;
+        let matchedPairs = 0;
+
+        function shuffle(cards) {
+            for (let i = cards.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [cards[i], cards[j]] = [cards[j], cards[i]];
+            }
+            return cards;
+        }
+
+        function createCard(pair, type) {
+            const card = document.createElement("button");
+            card.type = "button";
+            card.className = "card";
+            card.dataset.pair = pair.name;
+            card.dataset.type = type;
+            card.setAttribute("aria-label", "Hidden card");
+            card.setAttribute("aria-pressed", "false");
+            card.innerHTML = "<span aria-hidden=\"true\">?</span>";
+            card.addEventListener("click", () => revealCard(card, pair));
+            return card;
+        }
+
+        function revealCard(card, pair) {
+            if (lockBoard || card === firstCard || card.classList.contains("matched")) return;
+
+            card.classList.add("face-up");
+            card.setAttribute("aria-pressed", "true");
+            card.setAttribute("aria-label", card.dataset.type === "letter" ? `Hebrew letter ${pair.name}` : pair.name);
+            card.innerHTML = card.dataset.type === "letter"
+                ? `<span class="hebrew" lang="he" dir="rtl" aria-hidden="true">${pair.letter}</span>`
+                : `<span aria-hidden="true">${pair.name}</span>`;
+
+            if (!firstCard) {
+                firstCard = card;
+                return;
+            }
+
+            secondCard = card;
+            moves++;
+            movesDisplay.textContent = moves;
+
+            if (firstCard.dataset.pair === secondCard.dataset.pair && firstCard.dataset.type !== secondCard.dataset.type) {
+                firstCard.classList.add("matched");
+                secondCard.classList.add("matched");
+                firstCard.disabled = true;
+                secondCard.disabled = true;
+                matchedPairs++;
+                pairsDisplay.textContent = matchedPairs;
+                message.textContent = matchedPairs === alphabet.length
+                    ? `You matched all 22 pairs in ${moves} moves! Great job!`
+                    : `That's a match! ${matchedPairs} of 22 pairs found.`;
+                resetTurn();
+            } else {
+                lockBoard = true;
+                message.textContent = "Not a match. Try to remember them!";
+                window.setTimeout(() => {
+                    hideCard(firstCard);
+                    hideCard(secondCard);
+                    resetTurn();
+                }, 900);
+            }
+        }
+
+        function hideCard(card) {
+            card.classList.remove("face-up");
+            card.setAttribute("aria-pressed", "false");
+            card.setAttribute("aria-label", "Hidden card");
+            card.innerHTML = "<span aria-hidden=\"true\">?</span>";
+        }
+
+        function resetTurn() {
+            firstCard = null;
+            secondCard = null;
+            lockBoard = false;
+        }
+
+        function startGame() {
+            board.replaceChildren();
+            moves = 0;
+            matchedPairs = 0;
+            movesDisplay.textContent = "0";
+            pairsDisplay.textContent = "0";
+            message.textContent = "Choose two cards to find a matching letter and name.";
+            resetTurn();
+
+            const cards = [];
+            alphabet.forEach((pair) => {
+                cards.push(createCard(pair, "letter"));
+                cards.push(createCard(pair, "name"));
+            });
+            shuffle(cards).forEach((card) => board.appendChild(card));
+        }
+
+        document.querySelector("#restart").addEventListener("click", startGame);
+        startGame();
+    </script>
+</body>
+</html>
